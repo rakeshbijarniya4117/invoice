@@ -26,7 +26,7 @@ summary{padding:9px 12px;font-weight:600;cursor:pointer;background:#f6f7f9;borde
 .g .full{grid-column:1/-1}
 input,select,textarea{font:inherit;font-size:13px;padding:6px 7px;border:1px solid #c5cad3;border-radius:5px;width:100%;color:#111;background:#fff}
 input[type=color]{padding:1px;height:32px}
-input[type=checkbox],input[type=radio]{width:auto}
+input[type=checkbox]{width:auto}
 textarea{min-height:58px;resize:vertical}
 .it{border:1px solid #e1e4ea;border-radius:7px;margin:8px 10px;padding:8px;background:#fafbfc}
 .r1{display:flex;gap:6px;align-items:center;margin-bottom:6px}
@@ -34,19 +34,9 @@ textarea{min-height:58px;resize:vertical}
 .x{padding:4px 9px;color:#b00020}
 .add{margin:0 10px 10px}
 #pdfSize{width:auto;padding:5px}
-#pick{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;padding:8px 12px;background:#fff;border-bottom:1px solid #d5d8de}
-#pick .box{max-height:190px;max-width:100%;overflow:auto;border:1px dashed #b9bfca;border-radius:6px;background:#f6f7f9;min-width:160px;min-height:60px;display:flex;align-items:center;justify-content:center;color:#888;font-size:12px}
-#pcv{cursor:crosshair;display:block}
-#pick .ctl{display:flex;flex-direction:column;gap:6px;font-size:12.5px}
-#pick .sw{width:34px;height:34px;border:1px solid #999;border-radius:6px;display:inline-block;vertical-align:middle}
-#pick label{display:flex;gap:5px;align-items:center}
-#pick input[type=color]{width:42px;height:32px;padding:1px}
-#pick input[type=file]{width:auto}
-#sheet.picking,#sheet.picking *{cursor:crosshair}
-#pickMsg{color:#1f4fd8;font-weight:600;max-width:320px}
 @media(max-width:900px){.app{grid-template-columns:1fr;height:auto}}
 @media print{
- body{background:#fff}.app{display:block;height:auto}#panel,.bar,#pick{display:none}
+ body{background:#fff}.app{display:block;height:auto}#panel,.bar{display:none}
  #wrap{overflow:visible;padding:0}#scaler{transform:none!important}#wrapIn{height:auto!important}
  @page{size:A4 landscape;margin:5mm}
 }
@@ -107,21 +97,6 @@ textarea{min-height:58px;resize:vertical}
    <button id="imp">Import JSON</button><input type="file" id="impf" accept=".json" hidden>
    <button id="reset">Reset</button>
   </div>
-  <div id="pick">
-   <div>
-    <label style="margin-bottom:6px"><b>Colour picker:</b> <input type="file" id="pickFile" accept="image/*"></label>
-    <div class="box" id="pickBox"><canvas id="pcv" width="0" height="0"></canvas><span id="pickHint">Upload an image here</span></div>
-   </div>
-   <div class="ctl">
-    <div><span class="sw" id="hovSw"></span> hover <span class="sw" id="pickSw" style="margin-left:8px"></span> selected <input type="color" id="pcol" value="#1f4fd8" title="Or choose any colour manually"></div>
-    <div><b>Apply to:</b></div>
-    <label><input type="radio" name="pmode" value="t" checked> Text colour of the section I click</label>
-    <label><input type="radio" name="pmode" value="bg"> Background of the section I click (empty area = paper)</label>
-    <label><input type="radio" name="pmode" value="ln"> All lines and borders</label>
-    <div><button id="clrSec">Reset section colours</button></div>
-    <div id="pickMsg">1) Upload an image  2) Click a colour in it  3) Choose what to change above, then click that part of the invoice below.</div>
-   </div>
-  </div>
   <div id="wrap"><div id="wrapIn"><div id="scaler"><div id="sheet" class="sheet"></div></div></div></div>
  </main>
 </div>
@@ -141,7 +116,6 @@ const DEF={
  pos:{termsX:15,termsY:29,stampX:270,stampY:103,propX:383,propY:173,forX:538,forY:102,signX:559,signY:172,remX:15,remY:139,wordsX:15,wordsY:181},
  L:{pname:'Patient Name :',paddr:'Patient Address :',pmob:'Patient Mobile :',doc:'Doctor Name :',gstin:'GSTIN :',dl:'D.L.NO :',invno:'Invoice No. :',date:'Date',ret:'SALES RETURN',sub:'SUB TOTAL',disc:'Discount',round:'Roundoff',grand:'GRAND TOTAL',terms:'Terms & Conditions',remark:'Remark :',rs:'Rs.',only:'only'},
  h:['SN.','PRODUCT NAME','PACK','HSN','BATCH','EXP.','QTY','MRP','RATE','SGST','CGST','AMOUNT'],
- ov:{},
  sales:[it('BETD','1','3004','A2700425','3/28','1','25.08','25.08'),it('2CC DISPOVAN','2 ML','3004','610040NE2','2/31','1','6.40','6.40'),
   it('ULTRAFERIN LP','15TAB','3004','FTHF-1015','4/27','2:0','190.00','190.00'),it('CALKON ZM','15 TAB','3004','LTA-S26518A','2/28','2:0','84.38','84.38'),
   it('FOLIM FORTE OD','10 TAB','3004','YT185A','3/27','3:0','130.00','130.00'),it('CHOPE SR 400','10 TAB','3004','05260054','2/28','3:0','884.81','884.81'),
@@ -206,33 +180,6 @@ function calc(){
   wd:f.wordsOv||`${words(grand)} ${L.only}`};
 }
 
-/* ---------- section colour overrides ---------- */
-function secKey(t){
- const sh=$('#sheet');if(t===sh)return'paper';
- const c=t.closest('th,td');
- if(c&&sh.contains(c))return(c.tagName==='TH'?'th':'td')+c.cellIndex;
- const p=[];let n=t;
- while(n&&n!==sh){p.unshift([...n.parentNode.children].indexOf(n));n=n.parentNode}
- return'n'+p.join('-');
-}
-function secEl(k){
- const sh=$('#sheet');
- if(k.startsWith('th'))return[...sh.querySelectorAll('thead th')].filter((x,i)=>i===+k.slice(2));
- if(k.startsWith('td'))return[...sh.querySelectorAll('tbody tr')].map(r=>r.cells[+k.slice(2)]).filter(Boolean);
- let n=sh;for(const i of k.slice(1).split('-')){n=n&&n.children[+i]}
- return n?[n]:[];
-}
-function applyOv(){
- for(const k in S.ov){
-  const o=S.ov[k];
-  secEl(k).forEach(el=>{
-   if(o.bg)el.style.background=o.bg;
-   if(o.c){el.style.color=o.c;el.querySelectorAll('*').forEach(x=>x.style.color=o.c)}
-  });
- }
-}
-function setSt(k,v){S.st[k]=v;const i=document.querySelector(`[data-g="st"][data-k="${k}"]`);if(i)i.value=v}
-
 /* ---------- render ---------- */
 const ROW=19.7,HEAD=23;
 function render(){
@@ -275,7 +222,6 @@ function render(){
    <div class="gt"><span>${esc(L.grand)}</span><span>${c.grand.toFixed(2)}</span></div>
   </div>
  </div>`;
- applyOv();
  fit();
 }
 function fit(){
@@ -283,38 +229,6 @@ function fit(){
  $('#scaler').style.transform=`scale(${s})`;$('#wrapIn').style.height=(sh.offsetHeight*s)+'px';
 }
 addEventListener('resize',fit);
-
-/* ---------- colour picker ---------- */
-let pickC='#1f4fd8';
-const pcv=$('#pcv'),pctx=pcv.getContext('2d',{willReadFrequently:true});
-const hex=(r,g,b)=>'#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
-function setPick(c){pickC=c;$('#pickSw').style.background=c;$('#pcol').value=c;$('#sheet').classList.add('picking')}
-function pxAt(e){
- const r=pcv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*pcv.width/r.width),y=Math.floor((e.clientY-r.top)*pcv.height/r.height);
- if(x<0||y<0||x>=pcv.width||y>=pcv.height)return null;
- const d=pctx.getImageData(x,y,1,1).data;return hex(d[0],d[1],d[2]);
-}
-$('#pickFile').addEventListener('change',e=>{
- const file=e.target.files[0];if(!file)return;
- const rd=new FileReader();
- rd.onload=()=>{const im=new Image();im.onload=()=>{
-  const k=Math.min(1,900/im.width);pcv.width=Math.round(im.width*k);pcv.height=Math.round(im.height*k);
-  pctx.drawImage(im,0,0,pcv.width,pcv.height);$('#pickHint').style.display='none';
- };im.onerror=()=>alert('Could not read this image');im.src=rd.result};
- rd.readAsDataURL(file);
-});
-pcv.addEventListener('mousemove',e=>{const c=pxAt(e);if(c)$('#hovSw').style.background=c});
-pcv.addEventListener('click',e=>{const c=pxAt(e);if(c){setPick(c);$('#pickMsg').textContent='Selected '+c+'. Now click a part of the invoice below.'}});
-$('#pcol').addEventListener('input',e=>{setPick(e.target.value)});
-$('#clrSec').addEventListener('click',()=>{S.ov={};render();save()});
-$('#sheet').addEventListener('click',e=>{
- if(!$('#sheet').classList.contains('picking'))return;
- const mode=document.querySelector('input[name=pmode]:checked').value,k=secKey(e.target);
- if(mode==='ln')setSt('line',pickC);
- else if(k==='paper')setSt(mode==='bg'?'paper':'color',pickC);
- else{S.ov[k]=Object.assign(S.ov[k]||{},mode==='bg'?{bg:pickC}:{c:pickC})}
- render();save();
-});
 
 /* ---------- events ---------- */
 document.addEventListener('input',e=>{
@@ -400,58 +314,146 @@ async function xlsx(n){
  r+=2;put(r,1,8,`${L.rs} ${c.wd}`);put(r,9,12,f.forText,{a:'right'});r++;put(r,9,12,f.signText,{a:'right'});
  saveBlob(new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),n+'.xlsx');
 }
-/* Word: real editable text + tables (not a picture) */
+
+/* ---------- Word export: real editable table, same geometry as the PNG, one A4-landscape page ---------- */
 async function docxExp(n){
  await lib('docx');
- const D=docx,{f,L,h,st}=S,c=calc();
- const fn=st.font.split(',')[0].replace(/"/g,'').trim()||'Arial';
- const W=15800,pc=a=>a.map(x=>Math.round(W*x/100));
- const T=(t,o={})=>new D.TextRun({text:String(t==null?'':t),bold:o.b,italics:o.i,underline:o.u?{}:undefined,size:o.s||18,font:fn});
- const P=(t,o={})=>new D.Paragraph({alignment:o.a||D.AlignmentType.LEFT,spacing:{before:0,after:o.after||0},children:Array.isArray(t)?t:[T(t,o)]});
- const lines=(s,o)=>String(s||'').split('\n').map(x=>P(x,o));
- const C=(kids,w,o={})=>new D.TableCell({children:kids.length?kids:[P('')],width:{size:w,type:D.WidthType.DXA},columnSpan:o.span,rowSpan:o.rs,
-  verticalAlign:o.v,margins:{top:30,bottom:30,left:70,right:70},
-  shading:o.sh?{type:D.ShadingType.CLEAR,fill:'E8EAEE',color:'auto'}:undefined});
- const R=D.AlignmentType.RIGHT,M=D.AlignmentType.CENTER;
- const gap=()=>new D.Paragraph({spacing:{before:0,after:0,line:20},children:[new D.TextRun({text:'',size:2})]});
- const hw=pc([36.9,27.5,35.6]);
- const head=new D.Table({width:{size:W,type:D.WidthType.DXA},columnWidths:hw,rows:[
-  new D.TableRow({children:[
-   C([P(f.shop,{b:1,s:30}),...lines(f.addr),P(f.phone)],hw[0]+hw[1],{span:2}),
-   C([P([T(L.pname+' ',{b:1,s:24}),T(f.pname,{b:1,s:26})]),P(L.paddr+' '+f.paddr),P(L.pmob+' '+f.pmob),P(L.doc+' '+f.doc)],hw[2])]}),
-  new D.TableRow({children:[
-   C([P(L.gstin+' '+f.gstin),P(L.dl+' '+f.dl)],hw[0]),
-   C([P(f.title,{b:1,s:38,a:M})],hw[1],{v:D.VerticalAlign.CENTER}),
-   C([P(L.invno+' '+f.invno),P(L.date+'    '+f.date)],hw[2])]})
- ]});
- const cw=pc([3.86,26.17,6.89,6.2,8.95,6.2,6.2,8.26,10.33,4.55,4.41,7.99]);
- const nm=v=>{const x=parseFloat(v);return v===''||isNaN(x)?String(v||''):x.toFixed(2)};
- const hdr=new D.TableRow({tableHeader:true,children:h.map((x,i)=>C([P(x,{b:1,a:i>=6?R:undefined})],cw[i],{sh:1}))});
- const row=(o,i)=>new D.TableRow({children:[
-  (i+1)+'.',o.n,o.p,o.h,o.b,o.e,o.q,nm(o.m),nm(o.r),nm(o.sg),nm(o.cg),o.a!==''?nm(o.a):amt(o).toFixed(2)
- ].map((v,k)=>C([P(v,{a:k>=6?R:undefined})],cw[k]))});
- const rows=[hdr,...S.sales.map(row)];
+ const D=docx,{f,L,h,st,pos:Q}=S,c=calc();
+ const hx=x=>String(x).replace('#',''),fnt=st.font.split(',')[0].replace(/"/g,'').trim();
+ const W=[3.86,26.17,6.89,6.2,8.95,6.2,6.2,8.26,10.33,4.55,4.41,7.99];
+ /* fixed row heights (px) exactly as on the sheet */
+ const nr=S.sales.length+(S.returns.length?S.returns.length+1:0);
+ const itemsH=Math.max(st.tableH,HEAD+nr*ROW),fh=itemsH-HEAD-nr*ROW;
+ const HTOP=118,HMID=56,HBOT=208,total=HTOP+HMID+itemsH+HBOT;
+ /* scale so the whole invoice fits one A4 landscape page (usable 15838 x ~10600 twips) */
+ const k=Math.min(15.8,10600/total);
+ const tw=v=>Math.round(v*k),hp=v=>Math.max(2,Math.round(v*k/10));
+ const cw=W.map(w=>Math.round(w*10*k)),TOT=cw.reduce((a,b)=>a+b,0);
+ const EX=(D.LineRuleType&&D.LineRuleType.EXACT)||'exact';
+ const bd=w=>({style:D.BorderStyle.SINGLE,size:Math.max(2,Math.round(w*k*0.4)),color:hx(st.line)});
+ const NO={style:D.BorderStyle.NONE,size:0,color:'auto'},LN=bd(st.lw),OB=bd(st.ob);
+ const fn=v=>{const x=parseFloat(v);return v===''||isNaN(x)?String(v):x.toFixed(2)};
+ const run=(t,o={})=>new D.TextRun({text:String(t==null?'':t),font:o.font||fnt,size:hp(o.s||st.size),bold:!!o.b,italics:!!o.i,color:hx(o.c||st.color),underline:o.u?{}:undefined});
+ const tab=()=>new D.TextRun({children:[new D.Tab()]});
+ const para=(r,o={})=>new D.Paragraph({children:r,alignment:o.a,tabStops:o.tabs,border:o.border,
+  spacing:{before:tw(o.sb||0),after:tw(o.sa||0),...(o.lh?{line:tw(o.lh),lineRule:EX}:{})}});
+ const lines=(t,o,po)=>String(t==null?'':t).split('\n').map(l=>para([run(l,o)],po));
+ const cell=(start,span,kids,o={})=>new D.TableCell({
+  children:kids.length?kids:[para([],{lh:2})],columnSpan:span,
+  width:{size:cw.slice(start,start+span).reduce((a,b)=>a+b,0),type:D.WidthType.DXA},
+  borders:{top:o.t||NO,bottom:o.b||NO,left:start===0?OB:(o.l||NO),right:start+span>=12?OB:(o.r||NO)},
+  shading:{type:D.ShadingType.CLEAR,fill:hx(st.paper),color:'auto'},
+  verticalAlign:o.v||D.VerticalAlign.TOP,
+  margins:{marginUnitType:D.WidthType.DXA,top:0,bottom:0,left:tw(o.ml==null?4:o.ml),right:tw(o.mr==null?4:o.mr)}});
+ const row=(cells,hpx,atLeast)=>new D.TableRow({children:cells,cantSplit:true,
+  height:{value:Math.max(20,tw(hpx)),rule:atLeast?D.HeightRule.ATLEAST:D.HeightRule.EXACT}});
+ const RIGHT=D.AlignmentType.RIGHT,CENTER=D.AlignmentType.CENTER;
+ const rows=[];
+
+ /* 1. top: shop / address (left) and patient block (right) */
+ const sr=st.size*1.08,val=(t,s)=>run(t,{s:s||sr});
+ const lab=t=>run(t+' ',{s:sr,c:st.lt});
+ rows.push(row([
+  cell(0,5,[para([run(f.shop,{s:st.shop,b:1,font:'Cambria'})],{sb:12,lh:22}),
+   ...f.addr.split('\n').map((l,i)=>para([run(l,{c:st.lt})],{sb:i?0:2,lh:22})),
+   para([run(f.phone,{c:st.lt})],{lh:22})],{t:OB,ml:20}),
+  cell(5,7,[
+   para([run(L.pname+' ',{b:1,s:13.5}),run(f.pname,{b:1,s:st.pname})],{sb:6,lh:22}),
+   para([lab(L.paddr),val(f.paddr)],{lh:21}),
+   para([lab(L.pmob),val(f.pmob)],{lh:21}),
+   para([lab(L.doc),val(f.doc)],{lh:21})],{t:OB,ml:6})
+ ],HTOP));
+
+ /* 2. GSTIN / title / invoice no */
+ rows.push(row([
+  cell(0,3,[para([run(L.gstin+' ',{c:st.lt}),run(f.gstin)],{sb:5,lh:22}),para([run(L.dl+' ',{c:st.lt}),run(f.dl)],{lh:22})],{t:LN,r:LN,ml:22}),
+  cell(3,4,[para([run(f.title,{s:st.title,b:1})],{a:CENTER,sb:8,lh:st.title*1.15})],{t:LN,r:LN,v:D.VerticalAlign.CENTER}),
+  cell(7,5,[para([run(L.invno+' '+f.invno)],{lh:20}),para([run(L.date+'    '+f.date)],{sb:8,lh:20})],{t:LN,ml:16})
+ ],HMID));
+
+ /* 3. column headings */
+ rows.push(row(h.map((x,i)=>cell(i,1,[para([run(x,{b:1,s:st.size*.95})],{a:(i==7||i==8)?CENTER:undefined,lh:21})],{t:LN,b:LN,l:i?LN:undefined})),HEAD));
+
+ /* 4. item rows */
+ const dataRow=(o,i)=>row([(i+1)+'.',o.n,o.p,o.h,o.b,o.e,o.q,fn(o.m),fn(o.r),fn(o.sg),fn(o.cg),o.a!==''?fn(o.a):amt(o).toFixed(2)]
+  .map((v,j)=>cell(j,1,[para([run(v)],{a:j>=6?RIGHT:undefined,lh:ROW})],{l:j?LN:undefined})),ROW);
+ S.sales.forEach((o,i)=>rows.push(dataRow(o,i)));
  if(S.returns.length){
-  rows.push(new D.TableRow({children:cw.map((w,k)=>C([k==1?P(L.ret,{b:1,i:1,s:22}):P('')],w))}));
-  S.returns.forEach((o,i)=>rows.push(row(o,i)));
+  rows.push(row(Array.from({length:12},(_,j)=>cell(j,1,j==1?[para([run(L.ret,{s:st.ret,b:1,i:1})],{lh:ROW})]:[],{l:j?LN:undefined})),ROW));
+  S.returns.forEach((o,i)=>rows.push(dataRow(o,i)));
  }
- const items=new D.Table({width:{size:W,type:D.WidthType.DXA},columnWidths:cw,rows});
- const bw=pc([72.4,17,10.6]);
+ if(fh>0.5)rows.push(row(Array.from({length:12},(_,j)=>cell(j,1,[],{l:j?LN:undefined})),fh));
+
+ /* 5. bottom: left footer block + right totals */
+ let stampRun=run(f.stampText,{s:st.stampfs,b:1,i:1,c:st.stamp,font:'Georgia'}),stampLH=26,hasImg=false;
+ if(f.stampImg){try{
+  const u8=Uint8Array.from(atob(f.stampImg.split(',')[1]),ch=>ch.charCodeAt(0));
+  const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=f.stampImg});
+  const r=Math.min(260/im.width,110/im.height);
+  stampRun=new D.ImageRun({data:u8,transformation:{width:Math.round(im.width*r*k/15),height:Math.round(im.height*r*k/15)}});
+  stampLH=0;hasImg=true;
+ }catch(e){}}
+
  const left=[];
- if(f.showGst&&c.gst)left.push(P(c.gst,{s:17,after:60}));
- left.push(P(L.terms,{b:1,u:1}),...lines(f.terms,{s:17}),P(''),P(L.remark+' '+f.remark),P(L.rs+' '+c.wd),P(''));
- left.push(P(f.stampText,{b:1,i:1,s:24}),P(f.proprietor,{b:1,s:24}),P(''));
- left.push(P(f.forText,{a:R}),P(''),P(f.signText,{a:R}));
- const rr=(a,b,bo)=>[C([P(a,{b:bo,s:bo?24:18})],bw[1]),C([P(b,{b:bo,s:bo?26:18,a:R})],bw[2])];
- const bot=new D.Table({width:{size:W,type:D.WidthType.DXA},columnWidths:bw,rows:[
-  new D.TableRow({children:[C(left,bw[0],{rs:4}),...rr(L.sub,c.sub.toFixed(2),1)]}),
-  new D.TableRow({children:rr(L.disc,c.disc.toFixed(2))}),
-  new D.TableRow({children:rr(L.round,c.rnd.toFixed(2))}),
-  new D.TableRow({children:rr(L.grand,c.grand.toFixed(2),1)})
- ]});
- const doc=new D.Document({sections:[{
-  properties:{page:{size:{orientation:D.PageOrientation.LANDSCAPE},margin:{top:500,bottom:500,left:500,right:500}}},
-  children:[head,gap(),items,gap(),bot]}]});
+ left.push(new D.Paragraph({children:[tab(),run(f.showGst?c.gst:'')],
+  tabStops:[{type:D.TabStopType.LEFT,position:tw(15)}],
+  border:{bottom:{style:D.BorderStyle.SINGLE,size:LN.size,color:hx(st.line),space:0}},
+  spacing:{before:0,after:0,line:tw(22),lineRule:EX}}));
+ let cur=22;
+ /* terms block */
+ const tl=f.terms.split('\n'),ti={left:tw(Q.termsX)};
+ const tp=(r,o)=>new D.Paragraph({children:r,indent:ti,spacing:{before:tw(o.sb||0),after:tw(o.sa||0),line:tw(o.lh),lineRule:EX}});
+ left.push(tp([run(L.terms,{b:1,u:1})],{sb:Math.max(0,Q.termsY-cur),sa:2,lh:22}));
+ tl.forEach(l=>left.push(tp([run(l)],{lh:19.5})));
+ cur=Math.max(cur,Q.termsY)+22+2+tl.length*19.5;
+ /* free-positioned items, merged into shared lines when their y is close */
+ const items=[
+  {x:Q.stampX,y:Q.stampY,lh:stampLH,r:[stampRun]},
+  {x:Q.forX,y:Q.forY,lh:20,r:[run(f.forText)]},
+  {x:Q.remX,y:Q.remY,lh:20,r:[run(L.remark+' '+f.remark)]},
+  {x:Q.wordsX,y:Q.wordsY,lh:20,r:[run(L.rs+' '+c.wd)]},
+  {x:Q.propX,y:Q.propY,lh:20,r:[run(f.proprietor,{s:17,b:1,c:st.stamp,font:'Georgia'})]},
+  {x:Q.signX,y:Q.signY,lh:20,r:[run(f.signText)]}
+ ].sort((a,b)=>a.y-b.y);
+ const groups=[];
+ items.forEach(o=>{const g=groups[groups.length-1];if(g&&o.y-g.y<=12)g.list.push(o);else groups.push({y:o.y,list:[o]})});
+ groups.forEach(g=>{
+  const list=g.list.sort((a,b)=>a.x-b.x),tabs=[],runs=[],lh=Math.max(...list.map(o=>o.lh));
+  list.forEach(o=>{
+   if(o.x>2){const p=tw(o.x);if(!tabs.some(t=>t.position===p))tabs.push({type:D.TabStopType.LEFT,position:p});runs.push(tab())}
+   runs.push(...o.r);
+  });
+  const y=Math.max(g.y,cur);
+  left.push(new D.Paragraph({children:runs,tabStops:tabs,
+   spacing:{before:tw(y-cur),after:0,...(lh?{line:tw(lh),lineRule:EX}:{})}}));
+  cur=y+(lh||20);
+ });
+
+ /* right: totals */
+ const wR=cw.slice(8).reduce((a,b)=>a+b,0),rt=wR-tw(8);
+ const tabsR=[{type:D.TabStopType.LEFT,position:tw(25)},{type:D.TabStopType.RIGHT,position:rt}];
+ const tot=(a,b,s,bold,sb,lh)=>para([tab(),run(a,{s,b:bold}),tab(),run(b,{s,b:bold})],{tabs:tabsR,sb,lh});
+ const right=[
+  tot(L.sub,c.sub.toFixed(2),st.sub,1,16,20),
+  tot(L.disc,c.disc.toFixed(2),st.size,0,0,19),
+  tot(L.round,c.rnd.toFixed(2),st.size,0,0,20),
+  new D.Paragraph({children:[tab(),run(L.grand,{s:st.grand,b:1}),tab(),run(c.grand.toFixed(2),{s:st.grand,b:1})],
+   tabStops:[{type:D.TabStopType.LEFT,position:tw(12)},{type:D.TabStopType.RIGHT,position:rt}],
+   border:{top:{style:D.BorderStyle.SINGLE,size:LN.size,color:hx(st.line),space:0}},
+   spacing:{before:tw(HBOT-28-75),after:0,line:tw(28),lineRule:EX}})
+ ];
+ rows.push(row([
+  cell(0,8,left,{t:LN,r:LN,b:OB,ml:0,mr:0}),
+  cell(8,4,right,{t:LN,b:OB,ml:0,mr:0})
+ ],HBOT,hasImg));
+
+ const table=new D.Table({rows,columnWidths:cw,layout:D.TableLayoutType.FIXED,width:{size:TOT,type:D.WidthType.DXA},alignment:D.AlignmentType.CENTER,
+  borders:{top:OB,bottom:OB,left:OB,right:OB,insideHorizontal:NO,insideVertical:NO}});
+ /* Word always needs a paragraph after a table: make it 1pt so it cannot spill onto page 2 */
+ const tail=new D.Paragraph({children:[new D.TextRun({text:'',size:2})],spacing:{before:0,after:0,line:20,lineRule:EX}});
+ const doc=new D.Document({
+  styles:{default:{document:{run:{font:fnt,size:hp(st.size)}}}},
+  sections:[{properties:{page:{size:{width:11906,height:16838,orientation:D.PageOrientation.LANDSCAPE},margin:{top:500,bottom:500,left:500,right:500,header:0,footer:0}}},children:[table,tail]}]});
  saveBlob(await D.Packer.toBlob(doc),n+'.docx');
 }
 async function pptxExp(cv,n){
@@ -466,8 +468,8 @@ async function dl(t){
   if(t==='txt')return saveText(txt(),n+'.txt','text/plain;charset=utf-8');
   if(t==='html')return saveText(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(n)}</title><style>body{margin:0;padding:12px;background:#ddd}${$('#sheetCss').textContent}</style></head><body>${$('#sheet').outerHTML}<\/body></html>`,n+'.html','text/html');
   if(t==='xlsx')return await xlsx(n);
-  if(t==='pdf')return (await pdfObj()).save(n+'.pdf');
   if(t==='docx')return await docxExp(n);
+  if(t==='pdf')return (await pdfObj()).save(n+'.pdf');
   const cv=await snap(3);
   if(t==='png')return saveBlob(await blobOf(cv,'image/png'),n+'.png');
   if(t==='jpg')return saveBlob(await blobOf(cv,'image/jpeg',.96),n+'.jpg');
@@ -485,4 +487,4 @@ async function share(){
 buildPanel();render();
 </script>
 </body>
-</html> 
+</html>
