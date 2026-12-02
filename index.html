@@ -26,7 +26,7 @@ summary{padding:9px 12px;font-weight:600;cursor:pointer;background:#f6f7f9;borde
 .g .full{grid-column:1/-1}
 input,select,textarea{font:inherit;font-size:13px;padding:6px 7px;border:1px solid #c5cad3;border-radius:5px;width:100%;color:#111;background:#fff}
 input[type=color]{padding:1px;height:32px}
-input[type=checkbox]{width:auto}
+input[type=checkbox],input[type=radio]{width:auto}
 textarea{min-height:58px;resize:vertical}
 .it{border:1px solid #e1e4ea;border-radius:7px;margin:8px 10px;padding:8px;background:#fafbfc}
 .r1{display:flex;gap:6px;align-items:center;margin-bottom:6px}
@@ -34,9 +34,19 @@ textarea{min-height:58px;resize:vertical}
 .x{padding:4px 9px;color:#b00020}
 .add{margin:0 10px 10px}
 #pdfSize{width:auto;padding:5px}
+#pick{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;padding:8px 12px;background:#fff;border-bottom:1px solid #d5d8de}
+#pick .box{max-height:190px;max-width:100%;overflow:auto;border:1px dashed #b9bfca;border-radius:6px;background:#f6f7f9;min-width:160px;min-height:60px;display:flex;align-items:center;justify-content:center;color:#888;font-size:12px}
+#pcv{cursor:crosshair;display:block}
+#pick .ctl{display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+#pick .sw{width:34px;height:34px;border:1px solid #999;border-radius:6px;display:inline-block;vertical-align:middle}
+#pick label{display:flex;gap:5px;align-items:center}
+#pick input[type=color]{width:42px;height:32px;padding:1px}
+#pick input[type=file]{width:auto}
+#sheet.picking,#sheet.picking *{cursor:crosshair}
+#pickMsg{color:#1f4fd8;font-weight:600;max-width:320px}
 @media(max-width:900px){.app{grid-template-columns:1fr;height:auto}}
 @media print{
- body{background:#fff}.app{display:block;height:auto}#panel,.bar{display:none}
+ body{background:#fff}.app{display:block;height:auto}#panel,.bar,#pick{display:none}
  #wrap{overflow:visible;padding:0}#scaler{transform:none!important}#wrapIn{height:auto!important}
  @page{size:A4 landscape;margin:5mm}
 }
@@ -97,6 +107,21 @@ textarea{min-height:58px;resize:vertical}
    <button id="imp">Import JSON</button><input type="file" id="impf" accept=".json" hidden>
    <button id="reset">Reset</button>
   </div>
+  <div id="pick">
+   <div>
+    <label style="margin-bottom:6px"><b>Colour picker:</b> <input type="file" id="pickFile" accept="image/*"></label>
+    <div class="box" id="pickBox"><canvas id="pcv" width="0" height="0"></canvas><span id="pickHint">Upload an image here</span></div>
+   </div>
+   <div class="ctl">
+    <div><span class="sw" id="hovSw"></span> hover <span class="sw" id="pickSw" style="margin-left:8px"></span> selected <input type="color" id="pcol" value="#1f4fd8" title="Or choose any colour manually"></div>
+    <div><b>Apply to:</b></div>
+    <label><input type="radio" name="pmode" value="t" checked> Text colour of the section I click</label>
+    <label><input type="radio" name="pmode" value="bg"> Background of the section I click (empty area = paper)</label>
+    <label><input type="radio" name="pmode" value="ln"> All lines and borders</label>
+    <div><button id="clrSec">Reset section colours</button></div>
+    <div id="pickMsg">1) Upload an image  2) Click a colour in it  3) Choose what to change above, then click that part of the invoice below.</div>
+   </div>
+  </div>
   <div id="wrap"><div id="wrapIn"><div id="scaler"><div id="sheet" class="sheet"></div></div></div></div>
  </main>
 </div>
@@ -116,6 +141,7 @@ const DEF={
  pos:{termsX:15,termsY:29,stampX:270,stampY:103,propX:383,propY:173,forX:538,forY:102,signX:559,signY:172,remX:15,remY:139,wordsX:15,wordsY:181},
  L:{pname:'Patient Name :',paddr:'Patient Address :',pmob:'Patient Mobile :',doc:'Doctor Name :',gstin:'GSTIN :',dl:'D.L.NO :',invno:'Invoice No. :',date:'Date',ret:'SALES RETURN',sub:'SUB TOTAL',disc:'Discount',round:'Roundoff',grand:'GRAND TOTAL',terms:'Terms & Conditions',remark:'Remark :',rs:'Rs.',only:'only'},
  h:['SN.','PRODUCT NAME','PACK','HSN','BATCH','EXP.','QTY','MRP','RATE','SGST','CGST','AMOUNT'],
+ ov:{},
  sales:[it('BETD','1','3004','A2700425','3/28','1','25.08','25.08'),it('2CC DISPOVAN','2 ML','3004','610040NE2','2/31','1','6.40','6.40'),
   it('ULTRAFERIN LP','15TAB','3004','FTHF-1015','4/27','2:0','190.00','190.00'),it('CALKON ZM','15 TAB','3004','LTA-S26518A','2/28','2:0','84.38','84.38'),
   it('FOLIM FORTE OD','10 TAB','3004','YT185A','3/27','3:0','130.00','130.00'),it('CHOPE SR 400','10 TAB','3004','05260054','2/28','3:0','884.81','884.81'),
@@ -180,6 +206,33 @@ function calc(){
   wd:f.wordsOv||`${words(grand)} ${L.only}`};
 }
 
+/* ---------- section colour overrides ---------- */
+function secKey(t){
+ const sh=$('#sheet');if(t===sh)return'paper';
+ const c=t.closest('th,td');
+ if(c&&sh.contains(c))return(c.tagName==='TH'?'th':'td')+c.cellIndex;
+ const p=[];let n=t;
+ while(n&&n!==sh){p.unshift([...n.parentNode.children].indexOf(n));n=n.parentNode}
+ return'n'+p.join('-');
+}
+function secEl(k){
+ const sh=$('#sheet');
+ if(k.startsWith('th'))return[...sh.querySelectorAll('thead th')].filter((x,i)=>i===+k.slice(2));
+ if(k.startsWith('td'))return[...sh.querySelectorAll('tbody tr')].map(r=>r.cells[+k.slice(2)]).filter(Boolean);
+ let n=sh;for(const i of k.slice(1).split('-')){n=n&&n.children[+i]}
+ return n?[n]:[];
+}
+function applyOv(){
+ for(const k in S.ov){
+  const o=S.ov[k];
+  secEl(k).forEach(el=>{
+   if(o.bg)el.style.background=o.bg;
+   if(o.c){el.style.color=o.c;el.querySelectorAll('*').forEach(x=>x.style.color=o.c)}
+  });
+ }
+}
+function setSt(k,v){S.st[k]=v;const i=document.querySelector(`[data-g="st"][data-k="${k}"]`);if(i)i.value=v}
+
 /* ---------- render ---------- */
 const ROW=19.7,HEAD=23;
 function render(){
@@ -222,6 +275,7 @@ function render(){
    <div class="gt"><span>${esc(L.grand)}</span><span>${c.grand.toFixed(2)}</span></div>
   </div>
  </div>`;
+ applyOv();
  fit();
 }
 function fit(){
@@ -229,6 +283,38 @@ function fit(){
  $('#scaler').style.transform=`scale(${s})`;$('#wrapIn').style.height=(sh.offsetHeight*s)+'px';
 }
 addEventListener('resize',fit);
+
+/* ---------- colour picker ---------- */
+let pickC='#1f4fd8';
+const pcv=$('#pcv'),pctx=pcv.getContext('2d',{willReadFrequently:true});
+const hex=(r,g,b)=>'#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
+function setPick(c){pickC=c;$('#pickSw').style.background=c;$('#pcol').value=c;$('#sheet').classList.add('picking')}
+function pxAt(e){
+ const r=pcv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*pcv.width/r.width),y=Math.floor((e.clientY-r.top)*pcv.height/r.height);
+ if(x<0||y<0||x>=pcv.width||y>=pcv.height)return null;
+ const d=pctx.getImageData(x,y,1,1).data;return hex(d[0],d[1],d[2]);
+}
+$('#pickFile').addEventListener('change',e=>{
+ const file=e.target.files[0];if(!file)return;
+ const rd=new FileReader();
+ rd.onload=()=>{const im=new Image();im.onload=()=>{
+  const k=Math.min(1,900/im.width);pcv.width=Math.round(im.width*k);pcv.height=Math.round(im.height*k);
+  pctx.drawImage(im,0,0,pcv.width,pcv.height);$('#pickHint').style.display='none';
+ };im.onerror=()=>alert('Could not read this image');im.src=rd.result};
+ rd.readAsDataURL(file);
+});
+pcv.addEventListener('mousemove',e=>{const c=pxAt(e);if(c)$('#hovSw').style.background=c});
+pcv.addEventListener('click',e=>{const c=pxAt(e);if(c){setPick(c);$('#pickMsg').textContent='Selected '+c+'. Now click a part of the invoice below.'}});
+$('#pcol').addEventListener('input',e=>{setPick(e.target.value)});
+$('#clrSec').addEventListener('click',()=>{S.ov={};render();save()});
+$('#sheet').addEventListener('click',e=>{
+ if(!$('#sheet').classList.contains('picking'))return;
+ const mode=document.querySelector('input[name=pmode]:checked').value,k=secKey(e.target);
+ if(mode==='ln')setSt('line',pickC);
+ else if(k==='paper')setSt(mode==='bg'?'paper':'color',pickC);
+ else{S.ov[k]=Object.assign(S.ov[k]||{},mode==='bg'?{bg:pickC}:{c:pickC})}
+ render();save();
+});
 
 /* ---------- events ---------- */
 document.addEventListener('input',e=>{
@@ -314,9 +400,58 @@ async function xlsx(n){
  r+=2;put(r,1,8,`${L.rs} ${c.wd}`);put(r,9,12,f.forText,{a:'right'});r++;put(r,9,12,f.signText,{a:'right'});
  saveBlob(new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),n+'.xlsx');
 }
-async function docxExp(cv,n){
- await lib('docx');const D=docx,b=new Uint8Array(await(await blobOf(cv,'image/png')).arrayBuffer()),r=Math.min(1030/cv.width,715/cv.height);
- const doc=new D.Document({sections:[{properties:{page:{size:{orientation:D.PageOrientation.LANDSCAPE},margin:{top:500,bottom:500,left:500,right:500}}},children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[new D.ImageRun({data:b,transformation:{width:Math.round(cv.width*r),height:Math.round(cv.height*r)}})]})]}]});
+/* Word: real editable text + tables (not a picture) */
+async function docxExp(n){
+ await lib('docx');
+ const D=docx,{f,L,h,st}=S,c=calc();
+ const fn=st.font.split(',')[0].replace(/"/g,'').trim()||'Arial';
+ const W=15800,pc=a=>a.map(x=>Math.round(W*x/100));
+ const T=(t,o={})=>new D.TextRun({text:String(t==null?'':t),bold:o.b,italics:o.i,underline:o.u?{}:undefined,size:o.s||18,font:fn});
+ const P=(t,o={})=>new D.Paragraph({alignment:o.a||D.AlignmentType.LEFT,spacing:{before:0,after:o.after||0},children:Array.isArray(t)?t:[T(t,o)]});
+ const lines=(s,o)=>String(s||'').split('\n').map(x=>P(x,o));
+ const C=(kids,w,o={})=>new D.TableCell({children:kids.length?kids:[P('')],width:{size:w,type:D.WidthType.DXA},columnSpan:o.span,rowSpan:o.rs,
+  verticalAlign:o.v,margins:{top:30,bottom:30,left:70,right:70},
+  shading:o.sh?{type:D.ShadingType.CLEAR,fill:'E8EAEE',color:'auto'}:undefined});
+ const R=D.AlignmentType.RIGHT,M=D.AlignmentType.CENTER;
+ const gap=()=>new D.Paragraph({spacing:{before:0,after:0,line:20},children:[new D.TextRun({text:'',size:2})]});
+ const hw=pc([36.9,27.5,35.6]);
+ const head=new D.Table({width:{size:W,type:D.WidthType.DXA},columnWidths:hw,rows:[
+  new D.TableRow({children:[
+   C([P(f.shop,{b:1,s:30}),...lines(f.addr),P(f.phone)],hw[0]+hw[1],{span:2}),
+   C([P([T(L.pname+' ',{b:1,s:24}),T(f.pname,{b:1,s:26})]),P(L.paddr+' '+f.paddr),P(L.pmob+' '+f.pmob),P(L.doc+' '+f.doc)],hw[2])]}),
+  new D.TableRow({children:[
+   C([P(L.gstin+' '+f.gstin),P(L.dl+' '+f.dl)],hw[0]),
+   C([P(f.title,{b:1,s:38,a:M})],hw[1],{v:D.VerticalAlign.CENTER}),
+   C([P(L.invno+' '+f.invno),P(L.date+'    '+f.date)],hw[2])]})
+ ]});
+ const cw=pc([3.86,26.17,6.89,6.2,8.95,6.2,6.2,8.26,10.33,4.55,4.41,7.99]);
+ const nm=v=>{const x=parseFloat(v);return v===''||isNaN(x)?String(v||''):x.toFixed(2)};
+ const hdr=new D.TableRow({tableHeader:true,children:h.map((x,i)=>C([P(x,{b:1,a:i>=6?R:undefined})],cw[i],{sh:1}))});
+ const row=(o,i)=>new D.TableRow({children:[
+  (i+1)+'.',o.n,o.p,o.h,o.b,o.e,o.q,nm(o.m),nm(o.r),nm(o.sg),nm(o.cg),o.a!==''?nm(o.a):amt(o).toFixed(2)
+ ].map((v,k)=>C([P(v,{a:k>=6?R:undefined})],cw[k]))});
+ const rows=[hdr,...S.sales.map(row)];
+ if(S.returns.length){
+  rows.push(new D.TableRow({children:cw.map((w,k)=>C([k==1?P(L.ret,{b:1,i:1,s:22}):P('')],w))}));
+  S.returns.forEach((o,i)=>rows.push(row(o,i)));
+ }
+ const items=new D.Table({width:{size:W,type:D.WidthType.DXA},columnWidths:cw,rows});
+ const bw=pc([72.4,17,10.6]);
+ const left=[];
+ if(f.showGst&&c.gst)left.push(P(c.gst,{s:17,after:60}));
+ left.push(P(L.terms,{b:1,u:1}),...lines(f.terms,{s:17}),P(''),P(L.remark+' '+f.remark),P(L.rs+' '+c.wd),P(''));
+ left.push(P(f.stampText,{b:1,i:1,s:24}),P(f.proprietor,{b:1,s:24}),P(''));
+ left.push(P(f.forText,{a:R}),P(''),P(f.signText,{a:R}));
+ const rr=(a,b,bo)=>[C([P(a,{b:bo,s:bo?24:18})],bw[1]),C([P(b,{b:bo,s:bo?26:18,a:R})],bw[2])];
+ const bot=new D.Table({width:{size:W,type:D.WidthType.DXA},columnWidths:bw,rows:[
+  new D.TableRow({children:[C(left,bw[0],{rs:4}),...rr(L.sub,c.sub.toFixed(2),1)]}),
+  new D.TableRow({children:rr(L.disc,c.disc.toFixed(2))}),
+  new D.TableRow({children:rr(L.round,c.rnd.toFixed(2))}),
+  new D.TableRow({children:rr(L.grand,c.grand.toFixed(2),1)})
+ ]});
+ const doc=new D.Document({sections:[{
+  properties:{page:{size:{orientation:D.PageOrientation.LANDSCAPE},margin:{top:500,bottom:500,left:500,right:500}}},
+  children:[head,gap(),items,gap(),bot]}]});
  saveBlob(await D.Packer.toBlob(doc),n+'.docx');
 }
 async function pptxExp(cv,n){
@@ -332,11 +467,11 @@ async function dl(t){
   if(t==='html')return saveText(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(n)}</title><style>body{margin:0;padding:12px;background:#ddd}${$('#sheetCss').textContent}</style></head><body>${$('#sheet').outerHTML}<\/body></html>`,n+'.html','text/html');
   if(t==='xlsx')return await xlsx(n);
   if(t==='pdf')return (await pdfObj()).save(n+'.pdf');
+  if(t==='docx')return await docxExp(n);
   const cv=await snap(3);
   if(t==='png')return saveBlob(await blobOf(cv,'image/png'),n+'.png');
   if(t==='jpg')return saveBlob(await blobOf(cv,'image/jpeg',.96),n+'.jpg');
   if(t==='webp')return saveBlob(await blobOf(cv,'image/webp',.95),n+'.webp');
-  if(t==='docx')return await docxExp(cv,n);
   if(t==='pptx')return await pptxExp(cv,n);
  }catch(e){alert('Export failed: '+e.message)}
 }
